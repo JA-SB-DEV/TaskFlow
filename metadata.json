@@ -1,0 +1,5 @@
+{
+  "name": "Auth App",
+  "description": "Aplicación de autenticación con Login y Registro en Angular",
+  "requestFramePermissions": []
+}

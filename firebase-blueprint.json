@@ -1,0 +1,122 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "avatarUrl": { "type": "string" }
+      },
+      "required": ["id", "name", "email"]
+    },
+    "Board": {
+      "title": "Board",
+      "description": "A project board",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "colorClass": { "type": "string" },
+        "workspaceId": { "type": "string" },
+        "memberIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "members": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "labels": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "memberIds", "members"]
+    },
+    "List": {
+      "title": "List",
+      "description": "A list within a board",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "boardId": { "type": "string" },
+        "title": { "type": "string" },
+        "position": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["boardId", "title", "position"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "A task within a list",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "listId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "position": { "type": "integer" },
+        "reporterId": { "type": "string" },
+        "assigneeId": { "type": "string" },
+        "labels": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "subtasks": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "dueDate": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listId", "title", "position"]
+    },
+    "Invitation": {
+      "title": "Invitation",
+      "description": "An invitation to join a board",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "boardId": { "type": "string" },
+        "boardName": { "type": "string" },
+        "inviterName": { "type": "string" },
+        "inviteeEmail": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["admin", "editor", "viewer"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["boardId", "inviteeEmail", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/boards/{boardId}": {
+      "schema": "Board",
+      "description": "Project boards"
+    },
+    "/boards/{boardId}/lists/{listId}": {
+      "schema": "List",
+      "description": "Lists within a board"
+    },
+    "/boards/{boardId}/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Tasks within a board"
+    },
+    "/invitations/{invitationId}": {
+      "schema": "Invitation",
+      "description": "Board invitations"
+    }
+  }
+}
