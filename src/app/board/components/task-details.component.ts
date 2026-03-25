@@ -181,10 +181,18 @@ import { Subtask } from '../../core/models/domain.models';
             <!-- Columna Lateral (Acciones) -->
             <div class="w-full md:w-48 shrink-0 space-y-6">
               
-              <!-- Estado / Prioridad -->
+              <!-- Acciones -->
               <div>
-                <h3 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Añadir a la tarjeta</h3>
+                <h3 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Acciones</h3>
                 <div class="space-y-2">
+                  <button 
+                    (click)="toggleCompleted()"
+                    class="w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-colors"
+                    [ngClass]="task()?.completed ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:hover:bg-emerald-900/50' : 'bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300'"
+                  >
+                    <mat-icon class="text-[18px] w-[18px] h-[18px]">{{ task()?.completed ? 'check_box' : 'check_box_outline_blank' }}</mat-icon>
+                    {{ task()?.completed ? 'Completada' : 'Marcar completada' }}
+                  </button>
                   <button class="w-full flex items-center gap-2 px-3 py-1.5 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-md text-sm font-medium transition-colors">
                     <mat-icon class="text-[18px] w-[18px] h-[18px]">person_add</mat-icon>
                     Miembros
@@ -227,6 +235,16 @@ import { Subtask } from '../../core/models/domain.models';
                   <option value="urgent">Urgente</option>
                 </select>
               </div>
+              
+              <div class="pt-4 border-t border-gray-200 dark:border-gray-700">
+                <button 
+                  (click)="deleteTask()"
+                  class="w-full flex items-center gap-2 px-3 py-1.5 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 rounded-md text-sm font-medium transition-colors"
+                >
+                  <mat-icon class="text-[18px] w-[18px] h-[18px]">delete</mat-icon>
+                  Eliminar Tarea
+                </button>
+              </div>
 
             </div>
           </div>
@@ -264,6 +282,21 @@ export class TaskDetailsComponent {
     const currentTask = this.task();
     if (currentTask && newPriority !== currentTask.priority) {
       this.boardService.updateTask(currentTask.id, { priority: newPriority as 'low' | 'medium' | 'high' | 'urgent' });
+    }
+  }
+
+  toggleCompleted() {
+    const currentTask = this.task();
+    if (currentTask) {
+      this.boardService.updateTask(currentTask.id, { completed: !currentTask.completed });
+    }
+  }
+
+  deleteTask() {
+    const currentTask = this.task();
+    if (currentTask) {
+      this.boardService.deleteTask(currentTask.id);
+      this.closeModal();
     }
   }
 

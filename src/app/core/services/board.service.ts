@@ -1,6 +1,7 @@
 import { Injectable, computed, signal, inject, effect } from '@angular/core';
-import { Board, List, Task, TaskLabel, BoardMember, Invitation } from '../models/domain.models';
-import { AuthService } from './auth.service';
+import { Board, List, Task, TaskLabel, Invitation } from '../models/domain.models';
+import { AuthService } from '../auth.service';
+import { ProjectService } from './project.service';
 import { db, handleFirestoreError, OperationType } from '../../../firebase';
 import { 
   collection, 
@@ -9,14 +10,16 @@ import {
   onSnapshot, 
   addDoc, 
   updateDoc, 
-  deleteDoc,
   doc, 
   orderBy, 
   serverTimestamp, 
   arrayUnion, 
   arrayRemove,
   getDoc,
-  writeBatch
+  getDocs,
+  setDoc,
+  writeBatch,
+  increment
 } from 'firebase/firestore';
 
 @Injectable({
@@ -34,6 +37,7 @@ export class BoardService {
   private invitationsSignal = signal<Invitation[]>([]);
 
   authService = inject(AuthService);
+  projectService = inject(ProjectService);
 
   // Selectores Públicos (Readonly)
   readonly boards = this.boardsSignal.asReadonly();
@@ -70,11 +74,19 @@ export class BoardService {
   private invitationsUnsubscribe: (() => void) | null = null;
 
   constructor() {
-    // Escuchar cambios en el usuario para cargar sus tableros
+    // Escuchar cambios en el usuario y proyecto para cargar los tableros correspondientes
     effect(() => {
       const user = this.authService.currentUser();
+      const project = this.projectService.currentProject();
+      
       if (user) {
-        this.loadUserBoards(user.id);
+        if (project) {
+          // Si hay un proyecto seleccionado, cargar solo sus tableros
+          this.loadProjectBoards(project.id);
+        } else {
+          // Si no hay proyecto, cargar todos los tableros del usuario (para vista global)
+          this.loadUserBoards(user.id);
+        }
         this.loadUserInvitations(user.email);
       } else {
         this.cleanup();
@@ -104,14 +116,59 @@ export class BoardService {
     this.invitationsSignal.set([]);
   }
 
+  loadProjectBoards(projectId: string) {
+    this.isLoadingSignal.set(true);
+    
+    if (this.boardsUnsubscribe) {
+      this.boardsUnsubscribe();
+    }
+
+    const q = query(
+      collection(db, 'boards'),
+      where('projectId', '==', projectId),
+      where('memberIds', 'array-contains', this.authService.currentUser()?.id),
+      orderBy('createdAt', 'desc')
+    );
+
+    this.boardsUnsubscribe = onSnapshot(q, (snapshot) => {
+      const boards: Board[] = [];
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        boards.push({
+          id: doc.id,
+          ...data,
+          createdAt: data['createdAt']?.toDate() || new Date(),
+          updatedAt: data['updatedAt']?.toDate() || new Date()
+        } as Board);
+      });
+      this.boardsSignal.set(boards);
+      this.isLoadingSignal.set(false);
+    }, (error) => {
+      this.isLoadingSignal.set(false);
+      handleFirestoreError(error, OperationType.LIST, 'boards');
+    });
+  }
+
   private loadUserBoards(userId: string) {
+    if (this.boardsUnsubscribe) {
+      this.boardsUnsubscribe();
+    }
+
     const q = query(
       collection(db, 'boards'),
       where('memberIds', 'array-contains', userId)
     );
 
     this.boardsUnsubscribe = onSnapshot(q, (snapshot) => {
-      const boards = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Board));
+      const boards = snapshot.docs.map(doc => {
+        const data = doc.data();
+        return { 
+          id: doc.id, 
+          ...data,
+          createdAt: data['createdAt']?.toDate() || new Date(),
+          updatedAt: data['updatedAt']?.toDate() || new Date()
+        } as Board;
+      });
       this.boardsSignal.set(boards);
     }, (error) => handleFirestoreError(error, OperationType.LIST, 'boards'));
   }
@@ -119,12 +176,20 @@ export class BoardService {
   private loadUserInvitations(email: string) {
     const q = query(
       collection(db, 'invitations'),
-      where('inviteeEmail', '==', email),
+      where('inviteeEmail', '==', email.toLowerCase()),
       where('status', '==', 'pending')
     );
 
     this.invitationsUnsubscribe = onSnapshot(q, (snapshot) => {
-      const invitations = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Invitation));
+      const invitations = snapshot.docs.map(doc => {
+        const data = doc.data();
+        return { 
+          id: doc.id, 
+          ...data,
+          createdAt: data['createdAt']?.toDate() || new Date(),
+          updatedAt: data['updatedAt']?.toDate() || new Date()
+        } as Invitation;
+      });
       this.invitationsSignal.set(invitations);
     }, (error) => handleFirestoreError(error, OperationType.LIST, 'invitations'));
   }
@@ -140,7 +205,13 @@ export class BoardService {
     // Suscribirse al tablero
     this.boardUnsubscribe = onSnapshot(doc(db, 'boards', boardId), (snapshot) => {
       if (snapshot.exists()) {
-        this.boardSignal.set({ id: snapshot.id, ...snapshot.data() } as Board);
+        const data = snapshot.data();
+        this.boardSignal.set({ 
+          id: snapshot.id, 
+          ...data,
+          createdAt: data['createdAt']?.toDate() || new Date(),
+          updatedAt: data['updatedAt']?.toDate() || new Date()
+        } as Board);
       } else {
         this.boardSignal.set(null);
       }
@@ -150,14 +221,31 @@ export class BoardService {
     // Suscribirse a las listas
     const listsQ = query(collection(db, `boards/${boardId}/lists`), orderBy('position'));
     this.listsUnsubscribe = onSnapshot(listsQ, (snapshot) => {
-      const lists = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as List));
+      const lists = snapshot.docs.map(doc => {
+        const data = doc.data();
+        return { 
+          id: doc.id, 
+          ...data,
+          createdAt: data['createdAt']?.toDate() || new Date(),
+          updatedAt: data['updatedAt']?.toDate() || new Date()
+        } as List;
+      });
       this.listsSignal.set(lists);
     }, (error) => handleFirestoreError(error, OperationType.LIST, `boards/${boardId}/lists`));
 
     // Suscribirse a las tareas
     const tasksQ = collection(db, `boards/${boardId}/tasks`);
     this.tasksUnsubscribe = onSnapshot(tasksQ, (snapshot) => {
-      const tasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
+      const tasks = snapshot.docs.map(doc => {
+        const data = doc.data();
+        return { 
+          id: doc.id, 
+          ...data,
+          dueDate: data['dueDate']?.toDate() || null,
+          createdAt: data['createdAt']?.toDate() || new Date(),
+          updatedAt: data['updatedAt']?.toDate() || new Date()
+        } as Task;
+      });
       this.tasksSignal.set(tasks);
     }, (error) => handleFirestoreError(error, OperationType.LIST, `boards/${boardId}/tasks`));
   }
@@ -171,14 +259,14 @@ export class BoardService {
         name: data.name || 'Nuevo Tablero',
         description: data.description || '',
         colorClass: data.colorClass || 'bg-indigo-600',
-        workspaceId: 'default',
+        projectId: data.projectId || 'default',
         memberIds: [user.id],
         members: [{
           userId: user.id,
           name: user.name,
           email: user.email,
           role: 'admin',
-          avatarUrl: user.avatarUrl
+          avatarUrl: user.avatarUrl || null
         }],
         labels: [],
         createdAt: serverTimestamp(),
@@ -186,6 +274,24 @@ export class BoardService {
       };
 
       const docRef = await addDoc(collection(db, 'boards'), boardData);
+      
+      // Crear listas por defecto
+      const defaultLists = ['Por hacer', 'En progreso', 'Hecho'];
+      const batch = writeBatch(db);
+      
+      defaultLists.forEach((title, index) => {
+        const listRef = doc(collection(db, `boards/${docRef.id}/lists`));
+        batch.set(listRef, {
+          boardId: docRef.id,
+          title,
+          position: index,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      });
+      
+      await batch.commit();
+      
       return docRef.id;
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, 'boards');
@@ -212,6 +318,42 @@ export class BoardService {
     }
   }
 
+  async updateList(listId: string, title: string) {
+    const board = this.boardSignal();
+    if (!board) return;
+
+    try {
+      await updateDoc(doc(db, `boards/${board.id}/lists`, listId), {
+        title,
+        updatedAt: serverTimestamp()
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `boards/${board.id}/lists/${listId}`);
+    }
+  }
+
+  async deleteList(listId: string) {
+    const board = this.boardSignal();
+    if (!board) return;
+
+    try {
+      const batch = writeBatch(db);
+      
+      // 1. Eliminar todas las tareas de esta lista
+      const tasksInList = this.tasksSignal().filter(t => t.listId === listId);
+      tasksInList.forEach(task => {
+        batch.delete(doc(db, `boards/${board.id}/tasks`, task.id));
+      });
+
+      // 2. Eliminar la lista
+      batch.delete(doc(db, `boards/${board.id}/lists`, listId));
+
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `boards/${board.id}/lists/${listId}`);
+    }
+  }
+
   async addTask(listId: string, title: string, reporterId: string, dueDate?: Date) {
     const board = this.boardSignal();
     if (!board) return;
@@ -224,13 +366,26 @@ export class BoardService {
         priority: 'medium',
         labels: [],
         subtasks: [],
+        completed: false,
         dueDate: dueDate || null,
         position: this.tasksSignal().filter(t => t.listId === listId).length,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       };
 
-      await addDoc(collection(db, `boards/${board.id}/tasks`), taskData);
+      const batch = writeBatch(db);
+      const taskRef = doc(collection(db, `boards/${board.id}/tasks`));
+      batch.set(taskRef, taskData);
+
+      if (board.projectId) {
+        const projectRef = doc(db, 'projects', board.projectId);
+        batch.update(projectRef, {
+          totalTasks: increment(1),
+          updatedAt: serverTimestamp()
+        });
+      }
+
+      await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `boards/${board.id}/tasks`);
     }
@@ -241,12 +396,55 @@ export class BoardService {
     if (!board) return;
 
     try {
-      await updateDoc(doc(db, `boards/${board.id}/tasks`, taskId), {
+      const batch = writeBatch(db);
+      const taskRef = doc(db, `boards/${board.id}/tasks`, taskId);
+      
+      batch.update(taskRef, {
         ...updates,
         updatedAt: serverTimestamp()
       });
+
+      if (board.projectId && updates.completed !== undefined) {
+        const currentTask = this.tasksSignal().find(t => t.id === taskId);
+        if (currentTask && currentTask.completed !== updates.completed) {
+          const projectRef = doc(db, 'projects', board.projectId);
+          batch.update(projectRef, {
+            completedTasks: increment(updates.completed ? 1 : -1),
+            updatedAt: serverTimestamp()
+          });
+        }
+      }
+
+      await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `boards/${board.id}/tasks/${taskId}`);
+    }
+  }
+
+  async deleteTask(taskId: string) {
+    const board = this.boardSignal();
+    if (!board) return;
+
+    try {
+      const batch = writeBatch(db);
+      const taskRef = doc(db, `boards/${board.id}/tasks`, taskId);
+      
+      const currentTask = this.tasksSignal().find(t => t.id === taskId);
+      
+      batch.delete(taskRef);
+
+      if (board.projectId && currentTask) {
+        const projectRef = doc(db, 'projects', board.projectId);
+        batch.update(projectRef, {
+          totalTasks: increment(-1),
+          completedTasks: currentTask.completed ? increment(-1) : increment(0),
+          updatedAt: serverTimestamp()
+        });
+      }
+
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `boards/${board.id}/tasks/${taskId}`);
     }
   }
 
@@ -283,7 +481,25 @@ export class BoardService {
 
   async deleteBoard(boardId: string) {
     try {
-      await deleteDoc(doc(db, 'boards', boardId));
+      const batch = writeBatch(db);
+      
+      // 1. Eliminar todas las tareas del tablero
+      const tasksSnapshot = await getDocs(collection(db, `boards/${boardId}/tasks`));
+      tasksSnapshot.forEach((taskDoc) => {
+        batch.delete(taskDoc.ref);
+      });
+
+      // 2. Eliminar todas las listas del tablero
+      const listsSnapshot = await getDocs(collection(db, `boards/${boardId}/lists`));
+      listsSnapshot.forEach((listDoc) => {
+        batch.delete(listDoc.ref);
+      });
+
+      // 3. Eliminar el tablero
+      batch.delete(doc(db, 'boards', boardId));
+
+      await batch.commit();
+
       if (this.boardSignal()?.id === boardId) {
         this.boardSignal.set(null);
         this.listsSignal.set([]);
@@ -421,7 +637,27 @@ export class BoardService {
         createdAt: serverTimestamp()
       };
 
-      await addDoc(collection(db, 'invitations'), invData);
+      const invId = `${boardId}_${email}`;
+      await setDoc(doc(db, 'invitations', invId), invData);
+
+      // Try to find the user by email to send a notification
+      import('firebase/firestore').then(async ({ query, collection, where, getDocs, addDoc }) => {
+        const usersQuery = query(collection(db, 'users'), where('email', '==', email));
+        const usersSnapshot = await getDocs(usersQuery);
+        
+        if (!usersSnapshot.empty) {
+          const targetUserId = usersSnapshot.docs[0].id;
+          await addDoc(collection(db, 'notifications'), {
+            userId: targetUserId,
+            title: 'Nueva invitación',
+            message: `${invData.inviterName} te ha invitado al tablero "${board.name}".`,
+            type: 'invitation',
+            read: false,
+            createdAt: serverTimestamp()
+          });
+        }
+      });
+
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, 'invitations');
     }
@@ -450,7 +686,7 @@ export class BoardService {
           name: user.name,
           email: user.email,
           role: inv.role,
-          avatarUrl: user.avatarUrl
+          avatarUrl: user.avatarUrl || null
         }),
         updatedAt: serverTimestamp()
       });

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, signal, computed } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { List, Task } from '../../core/models/domain.models';
@@ -15,14 +15,57 @@ import { AuthService } from '../../core/auth.service';
     <div class="bg-gray-100/80 dark:bg-gray-800/80 rounded-xl w-72 max-h-full flex flex-col shrink-0 border border-gray-200/50 dark:border-gray-700/50 shadow-sm transition-colors duration-200">
       <!-- Cabecera de la lista -->
       <div class="p-3 flex items-center justify-between cursor-grab active:cursor-grabbing" cdkDragHandle>
-        <h3 class="font-semibold text-gray-700 dark:text-gray-200 text-sm">{{ list().title }}</h3>
-        <div class="flex items-center gap-1">
+        @if (isEditingTitle()) {
+          <input 
+            #titleInput
+            type="text" 
+            [value]="list().title"
+            class="flex-1 text-sm font-semibold bg-white dark:bg-gray-900 border border-indigo-500 rounded px-2 py-1 outline-none"
+            (keydown.enter)="updateTitle(titleInput.value)"
+            (keydown.escape)="isEditingTitle.set(false)"
+            (blur)="updateTitle(titleInput.value)"
+          >
+        } @else {
+          <h3 
+            (click)="canEdit() ? isEditingTitle.set(true) : null"
+            (keydown.enter)="canEdit() ? isEditingTitle.set(true) : null"
+            tabindex="0"
+            class="font-semibold text-gray-700 dark:text-gray-200 text-sm flex-1 cursor-pointer outline-none focus:ring-2 focus:ring-indigo-500 rounded px-1"
+          >
+            {{ list().title }}
+          </h3>
+        }
+        
+        <div class="flex items-center gap-1 ml-2">
           <span class="text-xs font-medium text-gray-500 dark:text-gray-400 bg-gray-200 dark:bg-gray-700 px-2 py-0.5 rounded-full">
             {{ list().tasks.length }}
           </span>
-          <button class="w-6 h-6 rounded hover:bg-gray-200 dark:hover:bg-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 transition-colors">
-            <mat-icon class="text-[18px] w-[18px] h-[18px]">more_horiz</mat-icon>
-          </button>
+          
+          @if (canEdit()) {
+            <div class="relative group">
+              <button class="w-6 h-6 rounded hover:bg-gray-200 dark:hover:bg-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 transition-colors">
+                <mat-icon class="text-[18px] w-[18px] h-[18px]">more_horiz</mat-icon>
+              </button>
+              
+              <!-- Simple Dropdown -->
+              <div class="absolute right-0 top-full mt-1 w-40 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-10 hidden group-hover:block">
+                <button 
+                  (click)="isEditingTitle.set(true)"
+                  class="w-full text-left px-4 py-2 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
+                >
+                  <mat-icon class="text-sm" style="width: 16px; height: 16px; font-size: 16px;">edit</mat-icon>
+                  Renombrar
+                </button>
+                <button 
+                  (click)="deleteList()"
+                  class="w-full text-left px-4 py-2 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center gap-2"
+                >
+                  <mat-icon class="text-sm" style="width: 16px; height: 16px; font-size: 16px;">delete</mat-icon>
+                  Eliminar lista
+                </button>
+              </div>
+            </div>
+          }
         </div>
       </div>
 
@@ -89,6 +132,29 @@ export class ListComponent {
   private boardService = inject(BoardService);
   private authService = inject(AuthService);
   isAddingTask = signal(false);
+  isEditingTitle = signal(false);
+
+  canEdit = computed(() => {
+    const user = this.authService.currentUser();
+    const board = this.boardService.currentBoard();
+    if (!user || !board) return false;
+    const member = board.members?.find(m => m.userId === user.id);
+    return member?.role === 'admin' || member?.role === 'editor';
+  });
+
+  updateTitle(newTitle: string) {
+    const title = newTitle.trim();
+    if (title && title !== this.list().title) {
+      this.boardService.updateList(this.list().id, title);
+    }
+    this.isEditingTitle.set(false);
+  }
+
+  deleteList() {
+    if (confirm(`¿Estás seguro de que quieres eliminar la lista "${this.list().title}" y todas sus tareas?`)) {
+      this.boardService.deleteList(this.list().id);
+    }
+  }
 
   dropTask(event: CdkDragDrop<Task[]>) {
     // Si la soltamos en el mismo lugar, no hacemos nada

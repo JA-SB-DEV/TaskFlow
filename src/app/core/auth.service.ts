@@ -1,9 +1,10 @@
 import { Injectable, computed, signal, inject } from '@angular/core';
 import { User } from './models/domain.models';
 import { auth, db, handleFirestoreError, OperationType } from '../../firebase';
-import { signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from 'firebase/auth';
+import { signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile as updateAuthProfile } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { Router } from '@angular/router';
+import { FirebaseError } from 'firebase/app';
 
 @Injectable({
   providedIn: 'root'
@@ -31,15 +32,29 @@ export class AuthService {
           const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
           
           if (userDoc.exists()) {
-            const userData = userDoc.data() as User;
+            const data = userDoc.data();
+            const userData = {
+              ...data,
+              lastLogin: data['lastLogin']?.toDate() || null
+            } as User;
+            this.userSignal.set(userData);
+            
+            // Actualizar el último inicio de sesión cada vez que se carga la app
+            const now = new Date();
+            await setDoc(doc(db, 'users', firebaseUser.uid), { lastLogin: now }, { merge: true });
+            
+            // Actualizar el estado local con la nueva fecha
+            userData.lastLogin = now;
             this.userSignal.set(userData);
           } else {
             // Crear nuevo perfil
+            const now = new Date();
             const newUser: User = {
               id: firebaseUser.uid,
               name: firebaseUser.displayName || 'Usuario',
               email: firebaseUser.email || '',
-              avatarUrl: firebaseUser.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${firebaseUser.uid}`
+              avatarUrl: firebaseUser.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${firebaseUser.uid}`,
+              lastLogin: now
             };
             await setDoc(doc(db, 'users', firebaseUser.uid), newUser);
             this.userSignal.set(newUser);
@@ -60,12 +75,54 @@ export class AuthService {
     try {
       await signInWithPopup(auth, provider);
       this.router.navigate(['/dashboard']);
-    } catch (error: any) {
-      if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
-        console.log('El usuario cerró o canceló la ventana de inicio de sesión.');
+    } catch (error: unknown) {
+      if (error instanceof FirebaseError) {
+        if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
+          console.log('El usuario cerró o canceló la ventana de inicio de sesión.');
+        } else {
+          console.error('Error en login con Google:', error);
+        }
       } else {
-        console.error('Error en login con Google:', error);
+        console.error('Error desconocido en login con Google:', error);
       }
+    }
+  }
+
+  // Login con Email y Contraseña
+  async loginWithEmail(email: string, password: string): Promise<void> {
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      this.router.navigate(['/dashboard']);
+    } catch (error: unknown) {
+      console.error('Error en login con email:', error);
+      throw error;
+    }
+  }
+
+  // Registro con Email y Contraseña
+  async registerWithEmail(email: string, password: string, name: string): Promise<void> {
+    try {
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      
+      // Actualizar el perfil en Firebase Auth
+      await updateAuthProfile(userCredential.user, {
+        displayName: name
+      });
+
+      // Crear el perfil en Firestore
+      const newUser: User = {
+        id: userCredential.user.uid,
+        name: name,
+        email: email,
+        avatarUrl: `https://api.dicebear.com/7.x/avataaars/svg?seed=${userCredential.user.uid}`
+      };
+      await setDoc(doc(db, 'users', userCredential.user.uid), newUser);
+      this.userSignal.set(newUser);
+
+      this.router.navigate(['/dashboard']);
+    } catch (error: unknown) {
+      console.error('Error en registro con email:', error);
+      throw error;
     }
   }
 

@@ -1,26 +1,52 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getFirestore, getDocFromServer, doc } from 'firebase/firestore';
+import { getMessaging, isSupported } from 'firebase/messaging';
+import { getStorage } from 'firebase/storage';
 
-// ============================================================================
-// FIREBASE CONFIGURATION
-// ============================================================================
-// IMPORTANT: Replace these placeholder values with your actual Firebase project
-// configuration from the Firebase Console (Project Settings > General).
-// ============================================================================
-const firebaseConfig = {
-  apiKey: "AIzaSyDPibrW9KNbdiRbmFdpQdTfyKZpmZPCAHU",
-  authDomain: "taskflow-27724.firebaseapp.com",
-  projectId: "taskflow-27724",
-  storageBucket: "taskflow-27724.firebasestorage.app",
-  messagingSenderId: "323657214841",
-  appId: "1:323657214841:web:4ae11336336afe8042dda8"
-};
+// Import the Firebase configuration
+import firebaseConfig from '../firebase-applet-config.json';
+
+interface FirebaseConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId: string;
+  firestoreDatabaseId?: string;
+}
 
 // Initialize Firebase
-const app = initializeApp(firebaseConfig);
+const config = firebaseConfig as FirebaseConfig;
+const app = initializeApp(config);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+export const storage = getStorage(app);
+// Use firestoreDatabaseId if provided in the config, otherwise use default
+export const db = config.firestoreDatabaseId 
+  ? getFirestore(app, config.firestoreDatabaseId) 
+  : getFirestore(app);
+
+// Test connection to Firestore
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if(error instanceof Error && error.message.includes('the client is offline')) {
+      console.error("Please check your Firebase configuration. ");
+    }
+    // Skip logging for other errors, as this is simply a connection test.
+  }
+}
+testConnection();
+
+// Initialize Messaging conditionally (not supported in all browsers)
+export const messagingPromise = isSupported().then(supported => {
+  if (supported) {
+    return getMessaging(app);
+  }
+  return null;
+});
 
 // ============================================================================
 // ERROR HANDLING

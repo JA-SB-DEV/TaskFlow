@@ -8,7 +8,8 @@
         "id": { "type": "string" },
         "name": { "type": "string" },
         "email": { "type": "string", "format": "email" },
-        "avatarUrl": { "type": "string" }
+        "avatarUrl": { "type": "string" },
+        "lastLogin": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "name", "email"]
     },
@@ -80,6 +81,49 @@
       },
       "required": ["listId", "title", "position"]
     },
+    "Project": {
+      "title": "Project",
+      "description": "A project containing boards",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "startDate": { "type": "string", "format": "date-time" },
+        "estimatedEndDate": { "type": "string", "format": "date-time" },
+        "ownerId": { "type": "string" },
+        "memberIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "members": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "status": { "type": "string", "enum": ["PLANIFICADO", "EN_PROGRESO", "PAUSADO", "COMPLETADO", "ARCHIVADO"] },
+        "totalTasks": { "type": "integer" },
+        "completedTasks": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerId", "memberIds", "status", "startDate", "estimatedEndDate"]
+    },
+    "ProjectInvitation": {
+      "title": "ProjectInvitation",
+      "description": "An invitation to join a project",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "projectName": { "type": "string" },
+        "inviterName": { "type": "string" },
+        "inviteeEmail": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "inviteeEmail", "status"]
+    },
     "Invitation": {
       "title": "Invitation",
       "description": "An invitation to join a board",
@@ -95,6 +139,22 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["boardId", "inviteeEmail", "status"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "A user notification",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string", "enum": ["invitation", "mention", "task_assigned", "system"] },
+        "read": { "type": "boolean" },
+        "link": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "type", "read", "createdAt"]
     }
   },
   "firestore": {
@@ -114,9 +174,21 @@
       "schema": "Task",
       "description": "Tasks within a board"
     },
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "Projects"
+    },
+    "/project_invitations/{invitationId}": {
+      "schema": "ProjectInvitation",
+      "description": "Project invitations"
+    },
     "/invitations/{invitationId}": {
       "schema": "Invitation",
       "description": "Board invitations"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "User notifications"
     }
   }
 }

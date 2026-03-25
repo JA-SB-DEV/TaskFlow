@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { MatIconModule } from '@angular/material/icon';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { BoardService } from '../core/services/board.service';
+import { ProjectService } from '../core/services/project.service';
 import { ListComponent } from './components/list.component';
 import { TaskDetailsComponent } from './components/task-details.component';
 import { NewTaskModalComponent } from './components/new-task-modal.component';
@@ -63,13 +64,15 @@ import { List } from '../core/models/domain.models';
             <mat-icon class="text-[18px] w-[18px] h-[18px]">share</mat-icon>
             Compartir
           </button>
-          <button 
-            (click)="addQuickTask()"
-            class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-medium shadow-sm transition-colors flex items-center gap-2"
-          >
-            <mat-icon class="text-sm" style="width: 18px; height: 18px; font-size: 18px;">add</mat-icon>
-            Nueva Tarea
-          </button>
+          @if (projectService.currentProject()?.status !== 'ARCHIVADO') {
+            <button 
+              (click)="addQuickTask()"
+              class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-medium shadow-sm transition-colors flex items-center gap-2"
+            >
+              <mat-icon class="text-sm" style="width: 18px; height: 18px; font-size: 18px;">add</mat-icon>
+              Nueva Tarea
+            </button>
+          }
         </div>
       </div>
 
@@ -97,39 +100,41 @@ import { List } from '../core/models/domain.models';
           }
 
           <!-- Añadir Lista -->
-          @if (isAddingList()) {
-            <div class="shrink-0 w-72 bg-gray-100 dark:bg-gray-800 rounded-xl p-2 shadow-sm border border-gray-200 dark:border-gray-700">
-              <input 
-                #newListInput
-                type="text"
-                class="w-full px-3 py-2 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 mb-2 transition-colors"
-                placeholder="Introduce el título de la lista..."
-                (keydown.enter)="addList(newListInput.value)"
-                (keydown.escape)="isAddingList.set(false)"
-              />
-              <div class="flex items-center gap-2">
-                <button 
-                  class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium transition-colors"
-                  (click)="addList(newListInput.value)"
-                >
-                  Añadir lista
-                </button>
-                <button 
-                  class="w-8 h-8 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
-                  (click)="isAddingList.set(false)"
-                >
-                  <mat-icon class="text-[18px] w-[18px] h-[18px]">close</mat-icon>
-                </button>
+          @if (projectService.currentProject()?.status !== 'ARCHIVADO') {
+            @if (isAddingList()) {
+              <div class="shrink-0 w-72 bg-gray-100 dark:bg-gray-800 rounded-xl p-2 shadow-sm border border-gray-200 dark:border-gray-700">
+                <input 
+                  #newListInput
+                  type="text"
+                  class="w-full px-3 py-2 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 mb-2 transition-colors"
+                  placeholder="Introduce el título de la lista..."
+                  (keydown.enter)="addList(newListInput.value)"
+                  (keydown.escape)="isAddingList.set(false)"
+                />
+                <div class="flex items-center gap-2">
+                  <button 
+                    class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium transition-colors"
+                    (click)="addList(newListInput.value)"
+                  >
+                    Añadir lista
+                  </button>
+                  <button 
+                    class="w-8 h-8 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                    (click)="isAddingList.set(false)"
+                  >
+                    <mat-icon class="text-[18px] w-[18px] h-[18px]">close</mat-icon>
+                  </button>
+                </div>
               </div>
-            </div>
-          } @else {
-            <button 
-              (click)="isAddingList.set(true)"
-              class="shrink-0 w-72 bg-white/50 dark:bg-gray-800/50 hover:bg-white/80 dark:hover:bg-gray-800/80 border border-gray-200 dark:border-gray-700 border-dashed rounded-xl h-12 flex items-center gap-2 px-4 text-sm font-medium text-gray-600 dark:text-gray-400 transition-colors"
-            >
-              <mat-icon class="text-[18px] w-[18px] h-[18px]">add</mat-icon>
-              Añadir otra lista
-            </button>
+            } @else {
+              <button 
+                (click)="isAddingList.set(true)"
+                class="shrink-0 w-72 bg-white/50 dark:bg-gray-800/50 hover:bg-white/80 dark:hover:bg-gray-800/80 border border-gray-200 dark:border-gray-700 border-dashed rounded-xl h-12 flex items-center gap-2 px-4 text-sm font-medium text-gray-600 dark:text-gray-400 transition-colors"
+              >
+                <mat-icon class="text-[18px] w-[18px] h-[18px]">add</mat-icon>
+                Añadir otra lista
+              </button>
+            }
           }
         </div>
       }
@@ -172,6 +177,7 @@ import { List } from '../core/models/domain.models';
 })
 export class BoardComponent {
   boardService = inject(BoardService);
+  projectService = inject(ProjectService);
   isAddingList = signal(false);
   isNewTaskModalOpen = signal(false);
   isSettingsModalOpen = signal(false);

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, output, signal, input } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { FormsModule } from '@angular/forms';
 import { BoardService } from '../../core/services/board.service';
@@ -106,6 +106,7 @@ import { NgClass } from '@angular/common';
 export class NewBoardModalComponent {
   boardService = inject(BoardService);
   closeModal = output<void>();
+  projectId = input<string>();
 
   boardTitle = signal('');
   boardDesc = signal('');
@@ -128,7 +129,8 @@ export class NewBoardModalComponent {
       this.boardService.createBoard({
         name: title,
         description: this.boardDesc().trim(),
-        colorClass: this.selectedColor()
+        colorClass: this.selectedColor(),
+        projectId: this.projectId()
       });
       this.closeModal.emit();
     }
